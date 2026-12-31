@@ -38,6 +38,8 @@ function faceDistance(x: number, y: number, z: number) {
   return blend(head, lips(side, y, z), 0.01)
 }
 
+/** Middle of the cheek that gets slapped: his left. */
+export const CHEEK = { x: 0.05, y: -0.048, z: 0.054 }
 /** The front of the face at a point, moved `out` toward the viewer. */
 function onFace(x: number, y: number, out = 0): Vector3 {
   let z = 0.13
@@ -100,6 +102,9 @@ export function createHead({ black, skin, hair, white, hole }: Surfaces) {
   const bendNeck = createNeckBend([flesh, locks])
 
   const irises: Group[] = []
+  const eyes: Group[] = []
+  const brows = new Group()
+  head.add(brows)
   const lids: Group = new Group()
   head.add(lids)
   for (const side of [-1, 1]) {
@@ -112,6 +117,7 @@ export function createHead({ black, skin, hair, white, hole }: Surfaces) {
     eye.position.copy(onFace(side * EYE.x, EYE.y, -0.001))
     eye.rotation.set(0, side * 0.25, side * 0.1)
     head.add(eye)
+    eyes.push(eye)
     add(eye, new SphereGeometry(1, 18, 12), white).scale.set(0.0145, 0.0062, 0.004)
     const iris = new Group()
     eye.add(iris)
@@ -129,7 +135,7 @@ export function createHead({ black, skin, hair, white, hole }: Surfaces) {
 
     // Fairly straight brows, just above the glasses
     const brow = [[0.015, 0.0285], [0.032, 0.0335], [0.052, 0.0295]].map(([x, y]) => onFace(side * x, y, 0.001))
-    add(head, new TubeGeometry(new CatmullRomCurve3(brow), 16, 0.0036, 6), black)
+    add(brows, new TubeGeometry(new CatmullRomCurve3(brow), 16, 0.0036, 6), black)
 
     add(head, lensFrame(side), hole)
     const hinge: Point = [side * (LENS.x + LENS.width), LENS.y + 0.01, LENS.z - 0.011]
@@ -139,7 +145,12 @@ export function createHead({ black, skin, hair, white, hole }: Surfaces) {
 
   // At rest, neither smiling nor frowning
   const mouth = [-0.024, -0.012, 0, 0.012, 0.024].map((x) => onFace(x, -0.0655 - x ** 2 * 1.5, 0.0005))
-  add(head, new TubeGeometry(new CatmullRomCurve3(mouth), 20, 0.0021, 6), hole)
+  const closedMouth = add(head, new TubeGeometry(new CatmullRomCurve3(mouth), 20, 0.0021, 6), hole)
+  // Open in surprise
+  const gasp = add(head, new SphereGeometry(1, 20, 14), hole)
+  gasp.position.copy(onFace(0, -0.071, -0.001))
+  gasp.visible = false
+  let surprise = 0
 
   const local = new Vector3()
   return {
@@ -149,7 +160,20 @@ export function createHead({ black, skin, hair, white, hole }: Surfaces) {
       bendNeck(collar, collarLean, head.position, head.quaternion)
     },
     blink(closed: boolean) {
-      lids.visible = closed
+      lids.visible = closed && surprise === 0
+    },
+    /** `amount` runs from 0, calm, to 1: wide eyes, small pupils, raised brows and an open mouth. */
+    surprise(amount: number) {
+      surprise = amount
+      if (amount > 0) lids.visible = false
+      const wide = 1 + 0.95 * amount
+      for (const eye of eyes) eye.scale.y = wide
+      // Undoes the stretch, so the pupils stay round.
+      for (const iris of irises) iris.scale.set(1 - 0.25 * amount, (1 - 0.25 * amount) / wide, 1)
+      brows.position.set(0, 0.013 * amount, 0.001 * amount)
+      closedMouth.visible = amount < 0.3
+      gasp.visible = !closedMouth.visible
+      gasp.scale.set(0.007 + 0.005 * amount, 0.004 + 0.012 * amount, 0.006)
     },
     /** Turns his eyes toward a point in the room, as far as eyes turn. */
     lookAt(point: Vector3) {

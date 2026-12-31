@@ -4,6 +4,12 @@ import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url'
 import type { Detection } from './handTracks'
 
+export interface WorkerRequest {
+  picture: ImageBitmap
+  /** Whether the hand being followed is in this picture, in about the same place as in the last one. */
+  following: boolean
+}
+
 export type WorkerReply =
   | { type: 'ready' }
   | { type: 'result'; detections: Detection[] }
@@ -24,31 +30,46 @@ const reply = (message: WorkerReply) => self.postMessage(message)
 const failed = (error: unknown) =>
   reply({ type: 'failed', message: error instanceof Error ? error.message : String(error) })
 
-async function load(): Promise<HandLandmarker> {
+interface Trackers {
+  /** Finds hands from scratch. It misses hands seen from the side. */
+  finder: HandLandmarker
+  /** Starts from where each hand was in its last picture, so it can keep hold of one that turns sideways. */
+  follower: HandLandmarker
+}
+
+async function load(): Promise<Trackers> {
   const { HandLandmarker } = await import('@mediapipe/tasks-vision')
-  const create = (delegate: 'GPU' | 'CPU') =>
+  const create = (runningMode: 'IMAGE' | 'VIDEO', delegate: 'GPU' | 'CPU') =>
     HandLandmarker.createFromOptions(
-      { wasmLoaderPath, wasmBinaryPath },
+      // The loader only sets itself up when it's first imported, so every tracker needs its own address for it.
+      { wasmLoaderPath: `${wasmLoaderPath}?${runningMode}-${delegate}`, wasmBinaryPath },
       {
         baseOptions: { modelAssetPath: MODEL_PATH, delegate },
-        // Each picture is a different zoom, so there's no motion for VIDEO mode to follow.
-        runningMode: 'IMAGE',
+        runningMode,
         numHands: 2,
+        // A turning hand is blurry and hard to read. A rough reading is better than losing it.
+        ...(runningMode === 'VIDEO' && { minHandPresenceConfidence: 0.3, minTrackingConfidence: 0.3 }),
       },
     )
-  const tracker = await create('GPU').catch(() => create('CPU'))
+  const start = (mode: 'IMAGE' | 'VIDEO') => create(mode, 'GPU').catch(() => create(mode, 'CPU'))
+  // One after the other: they set up through the same global variable.
+  const finder = await start('IMAGE')
+  const follower = await start('VIDEO')
   // The first search compiles the model for the GPU, which can take seconds. Do it before saying we're ready.
-  tracker.detect(new OffscreenCanvas(64, 64))
-  return tracker
+  finder.detect(new OffscreenCanvas(64, 64))
+  follower.detectForVideo(new OffscreenCanvas(64, 64), performance.now())
+  return { finder, follower }
 }
 
 const loading = load()
 loading.then(() => reply({ type: 'ready' }), failed)
 
-self.onmessage = async ({ data: picture }: MessageEvent<ImageBitmap>) => {
+self.onmessage = async ({ data: { picture, following } }: MessageEvent<WorkerRequest>) => {
   try {
-    const tracker = await loading
-    const { landmarks, worldLandmarks, handedness } = tracker.detect(picture)
+    const { finder, follower } = await loading
+    const { landmarks, worldLandmarks, handedness } = following
+      ? follower.detectForVideo(picture, performance.now())
+      : finder.detect(picture)
     reply({
       type: 'result',
       detections: landmarks.map((joints, i) => ({

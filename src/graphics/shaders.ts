@@ -168,6 +168,9 @@ void main() {
   vec3 edge = min(p - uRoomMin, uRoomMax - p) + step(0.5, abs(n)) * 9.0;
   tone *= mix(0.58, 1.0, smoothstep(0.0, 1.0, min(edge.x, min(edge.y, edge.z))));
 
+  // The lamps stand right by the last wall. Level off before full brightness, or the dots merge into one flat color.
+  if (n.x < -0.5 && p.x > uRoomMax.x - 0.1 && tone > 0.5) tone = 0.5 + 0.4 * (1.0 - exp((0.5 - tone) / 0.4));
+
   if (n.y > 0.5 && p.y < 0.05) {
     tone = tone * 0.62 + (valueNoise(p.xz * 26.0) - 0.5) * 0.16;
     float shade = footprint(p.xz, vec2(1.55, -3.55), vec2(1.7, 0.35), 0.75);
@@ -370,8 +373,10 @@ uniform vec3 uRoomColor;
 uniform vec3 uLightColor;
 uniform vec3 uWavesColor;
 uniform float uNoiseSize;
-/** How far right and up the contact text reaches, 0-1, and how much to darken the room behind it. */
-uniform vec3 uTextShade;
+/** The left, top, right and bottom of the text on the last wall, in CSS pixels from the top left, and how much to darken the room behind it. */
+uniform vec4 uTextBox;
+uniform float uTextShade;
+uniform vec2 uCanvasSize;
 varying vec2 vUv;
 
 const vec3 INK = vec3(0.039, 0.039, 0.047);
@@ -389,11 +394,13 @@ void main() {
   vec4 room = texture2D(uRoom, vUv);
   float noise = threshold(vec2(0.0));
 
-  float behindText = (1.0 - smoothstep(uTextShade.x * 0.8, uTextShade.x * 1.15, vUv.x))
-    * (1.0 - smoothstep(uTextShade.y, uTextShade.y * 1.3, vUv.y));
-  float tone = room.r * (1.0 - uTextShade.z * behindText);
+  // Darkest right behind the text, gone 80 pixels away from it.
+  vec2 spot = vec2(vUv.x, 1.0 - vUv.y) * uCanvasSize;
+  vec2 outside = max(max(uTextBox.xy - spot, spot - uTextBox.zw), 0.0);
+  float behindText = 1.0 - smoothstep(0.0, 80.0, length(outside));
+  float tone = room.r * (1.0 - uTextShade * behindText);
   // White words are hardest to read over the bright colors, so those fade out completely.
-  vec2 bright = room.ga * (1.0 - min(1.0, uTextShade.z * 2.0) * behindText);
+  vec2 bright = room.ga * (1.0 - min(1.0, uTextShade * 2.0) * behindText);
   float brightNoise = threshold(vec2(23.0, 41.0));
   vec3 flooded = mix(INK, uRoomColor, dither(tone, 3.0, noise));
   vec3 cutout = mix(INK, vec3(1.0), dither(tone, 4.0, noise));

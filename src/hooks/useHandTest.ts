@@ -35,6 +35,8 @@ export function useHandTest({ frame, watch }: Pick<HandCamera, 'frame' | 'watch'
     const { motions, steps } = recording.current
     const last = motions.at(-1)
     motions.push({ time: performance.now(), type })
+    // The test doesn't ask for slaps, and moving a hand into place can look like one.
+    if (type === 'slap') return
     // A hold reports every frame. Once is enough.
     if (type === 'hold' && last?.type === 'hold') return
     // Counts toward the latest step until the next one starts, because some motions are only sure a moment later.

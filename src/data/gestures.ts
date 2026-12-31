@@ -4,9 +4,11 @@ import type { HandMotion } from '../lib/handTracks'
 export interface GestureHand {
   side: 'left' | 'right'
   /** What the hand does, from an open hand and back. Add new ones to `POSES` in src/lib/handPoses.ts. */
-  pose: Exclude<PoseName, 'open'>
+  pose: PoseName
   /** How far the hand moves while holding the pose, in palm lengths: x right, y up. */
   drag?: { x: number; y: number }
+  /** Turns quickly at the wrist, from edge-on to flat. */
+  turns?: boolean
 }
 
 export interface Gesture {
@@ -48,6 +50,12 @@ export const GESTURES: Gesture[] = [
     name: 'Close your hand',
     description: 'Go from an open hand to a fist to play or pause the music.',
     hands: [{ side: 'right', pose: 'fist' }],
+  },
+  {
+    motion: 'slap',
+    name: 'Secret motion',
+    description: 'Hint: sit down.',
+    hands: [{ side: 'right', pose: 'open', turns: true }],
   },
 ]
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { type Ref, useEffect, useImperativeHandle, useRef } from 'react'
 import type { Colorway } from '../data/colorways'
 import { createStage, type Cue, type Stage } from '../graphics/stage'
 import { markRoomDrawn } from '../lib/pageReady'
@@ -31,17 +31,25 @@ function measureCues(): Cue[] {
   ]
 }
 
+/** What hand motions can do in the room. */
+export interface RoomControls {
+  /** Slaps the man, if the visitor is sitting next to him. */
+  slap: () => void
+}
+
 interface RoomCanvasProps {
+  controls: Ref<RoomControls>
   colorway: Colorway
   /** Whether the visitor is on the stool next to the man. */
   seated: boolean
   onSit: () => void
 }
 
-const RoomCanvas = ({ colorway, seated, onSit }: RoomCanvasProps) => {
+const RoomCanvas = ({ controls, colorway, seated, onSit }: RoomCanvasProps) => {
   const host = useRef<HTMLDivElement>(null)
   const seat = useRef<HTMLButtonElement>(null)
   const stage = useRef<Stage | null>(null)
+  useImperativeHandle(controls, () => ({ slap: () => stage.current?.slap() }), [])
 
   useEffect(() => {
     if (!host.current) return

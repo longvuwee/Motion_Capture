@@ -18,6 +18,7 @@ import {
   catPicture,
   catSprite,
   inkPicture,
+  loadArmsOutstretched,
   loadHeadphones,
   loadUpsideDown,
   photoPicture,
@@ -31,7 +32,7 @@ import { cutoutFragment } from './shaders'
  * Sizes are in meters. Outlines run counterclockwise around the picture.
  */
 
-type FrameName = 'ornate' | 'oval' | 'sunburst' | 'stepped' | 'arch' | 'melted'
+type FrameName = 'ornate' | 'oval' | 'sunburst' | 'stepped' | 'arch' | 'melted' | 'panorama'
 
 interface Hanging {
   frame: FrameName
@@ -44,12 +45,13 @@ interface Hanging {
 
 /** Scattered by hand, clear of the goodbye text at the bottom left. */
 const HANGINGS: Hanging[] = [
-  { frame: 'oval', x: -1.15, y: 3.1, tilt: 8 },
-  { frame: 'stepped', x: 0.45, y: 3.05, tilt: -13 },
+  { frame: 'oval', x: -1.15, y: 3.2, tilt: 8 },
+  { frame: 'stepped', x: 0.45, y: 3.25, tilt: -13 },
   { frame: 'ornate', x: 2.4, y: 2.72, tilt: 4 },
   { frame: 'sunburst', x: 4.62, y: 3.05, tilt: 0 },
   { frame: 'arch', x: 4.3, y: 1.36, tilt: -7 },
   { frame: 'melted', x: 2.62, y: 1.1, tilt: 17 },
+  { frame: 'panorama', x: -0.38, y: 1.98, tilt: -2 },
 ]
 
 /** Points along straight edges between corners, close enough together to carve. */
@@ -167,9 +169,9 @@ export function createPaintings(surfaces: Surfaces) {
   const build: Record<FrameName, (group: Group) => void> = {
     /** Wide gilded baroque, with scalloped edges and shells at the corners. */
     ornate(group) {
-      const [x, y] = [0.84, 0.56]
+      const [x, y] = [0.93, 0.523]
       const outline = polygon([[-x, -y], [x, -y], [x, y], [-x, y]])
-      paint(group, outline, seaPicture)
+      paint(group, outline, photoPicture, loadArmsOutstretched())
       const profile: [number, number][] = [[0, 0.02], [0.015, 0.05], [0.045, 0.04], [0.085, 0.1], [0.125, 0.09], [0.15, 0.04], [0.155, 0]]
       add(group, molding(outline, profile, (i) => 0.02 * Math.abs(Math.sin(i * 0.52))), gilt)
       add(group, molding(outline, [[-0.012, 0.02], [-0.006, 0.045], [0.012, 0.045]]), white)
@@ -247,6 +249,19 @@ export function createPaintings(surfaces: Surfaces) {
       along(outline, 0.07, 0.05, (x, y, angle) => knob(group, white, x, y, 0.055, 0.021, 1.9, angle + 0.8))
       add(group, new BoxGeometry(0.13, 0.17, 0.12), white, 0, spring + half + 0.06, 0.05)
       add(group, new BoxGeometry(half * 2 + 0.32, 0.07, 0.14), white, 0, bottom - 0.1, 0.07)
+    },
+
+    /** Wide black lacquer with stepped corners and a gilded lip. */
+    panorama(group) {
+      const [x, y, step] = [0.98, 0.39, 0.09]
+      const outline = polygon([
+        [-x + step, -y], [x - step, -y], [x - step, -y + step], [x, -y + step], [x, y - step], [x - step, y - step],
+        [x - step, y], [-x + step, y], [-x + step, y - step], [-x, y - step], [-x, -y + step], [-x + step, -y + step],
+      ], 2)
+      paint(group, outline, seaPicture)
+      add(group, molding(outline, [[-0.008, 0.02], [0, 0.055], [0.022, 0.055], [0.026, 0.03]]), gilt)
+      add(group, molding(outline, [[0.026, 0.03], [0.035, 0.065], [0.085, 0.065], [0.09, 0.03]]), black)
+      add(group, molding(outline, [[0.09, 0.03], [0.092, 0.045], [0.112, 0.045], [0.112, 0]]), white)
     },
 
     /** Chrome that has started to run down the wall. */

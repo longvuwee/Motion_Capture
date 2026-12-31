@@ -1,8 +1,9 @@
-import { Group, MathUtils, SphereGeometry, type Vector3 } from 'three'
-import { createHead, EYE } from './face'
+import { Group, MathUtils, SphereGeometry, Vector3 } from 'three'
+import { CHEEK, createHead, EYE } from './face'
 import { add, type Surfaces } from './kit'
 import { type Ball, blend, limb, sculpt } from './sculpt'
 import { createShirt } from './shirt'
+import { createStars, slapAt } from './slap'
 
 /*
  * A man slumped over the counter, seen from behind until someone sits next to
@@ -15,9 +16,13 @@ const WIDTH = 1.42
 /** Where his head is while he stares at the counter, and while he looks at someone on the next stool. */
 const SLUMPED = { y: 1.45, z: 0.345, tilt: 0.8 }
 const ATTENTIVE = { y: 1.572, z: 0.12, tilt: 0.03, turn: 1.08 }
+/** How far a slap turns his head away from the visitor, tips it over, and pushes it toward the counter. */
+const KNOCKED = { turn: 0.6, roll: 0.2, push: 0.035 }
 /** How high his eyes are while he looks at someone, and how far forward his head is. */
 export const EYE_LEVEL = ATTENTIVE.y + EYE.y
 export const HEAD_FORWARD = ATTENTIVE.z
+
+const UP = new Vector3(0, 1, 0)
 
 function trousers(seat: number) {
   const pelvis = limb([0, seat + 0.1, -0.025, 0.108], [0, seat + 0.18, -0.03, 0.095])
@@ -55,9 +60,12 @@ export function createDrinker(surfaces: Surfaces, seat: number) {
 
   const head = createHead(surfaces)
   group.add(head.group)
+  const stars = createStars(surfaces)
+  group.add(stars.group)
 
   let breath = 0
   let attention = 0
+  let knocked = 0
   const sitUp = () => {
     shirt.sitUp(attention)
     for (const { hand, side } of hands) hand.position.set(side * (shirt.wrist.x - 0.07), 1.1, shirt.wrist.z + 0.035)
@@ -65,11 +73,12 @@ export function createDrinker(surfaces: Surfaces, seat: number) {
   const pose = () => {
     const { lerp } = MathUtils
     const { position, rotation } = head.group
-    position.set(0, lerp(SLUMPED.y, ATTENTIVE.y, attention) + 0.006 * breath, lerp(SLUMPED.z, ATTENTIVE.z, attention))
+    position.set(0, lerp(SLUMPED.y, ATTENTIVE.y, attention) + 0.006 * breath, lerp(SLUMPED.z, ATTENTIVE.z, attention) + KNOCKED.push * knocked)
     // A small nod hello as he finishes turning
     const nod = 0.14 * Math.sin(Math.PI * MathUtils.clamp((attention - 0.8) / 0.2, 0, 1))
     rotation.x = lerp(SLUMPED.tilt, ATTENTIVE.tilt, attention) - 0.02 * breath * (1 - attention) + nod
-    rotation.y = ATTENTIVE.turn * attention
+    rotation.y = ATTENTIVE.turn * attention - KNOCKED.turn * knocked
+    rotation.z = KNOCKED.roll * knocked
     head.joinTo(shirt.collar, shirt.collarLean)
   }
 
@@ -91,6 +100,23 @@ export function createDrinker(surfaces: Surfaces, seat: number) {
         sitUp()
         pose()
       }
+      head.lookAt(visitor)
+    },
+    /** What a slap from `visitor` looks like `age` seconds after it landed. */
+    slapped(age: number, visitor: Vector3) {
+      const { swing, surprise } = slapAt(age)
+      if (age === 0) {
+        // From his cheek once it has been knocked aside, and nearer to the visitor so his head doesn't hide them
+        stars.group.position
+          .set(CHEEK.x, CHEEK.y, CHEEK.z)
+          .applyAxisAngle(UP, ATTENTIVE.turn - KNOCKED.turn)
+          .add(new Vector3(0.07, ATTENTIVE.y, ATTENTIVE.z + KNOCKED.push))
+        stars.strike()
+      }
+      knocked = swing
+      head.surprise(surprise)
+      stars.show(age, visitor)
+      pose()
       head.lookAt(visitor)
     },
   }

@@ -160,6 +160,7 @@ export function createKitchen(surfaces: Surfaces, { left, right, wall }: { left:
   return {
     group: kitchen,
     attend: drinker.attend,
+    slapped: drinker.slapped,
     /** Lights up the cushion of the free seat, 0-1. */
     lightSeat(amount: number) {
       seatLight.value = amount

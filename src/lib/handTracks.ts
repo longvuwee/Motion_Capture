@@ -35,6 +35,8 @@ export type HandPose = 'open' | 'pinch' | 'fist'
 export type HandMotion =
   /** Sent once. A single pinch waits until it's too late for a second one. */
   | { type: 'pinch' | 'doublePinch' | 'fist' }
+  /** Sent once, when an open hand quickly turns flat to the camera, or tips its fingers at it. */
+  | { type: 'slap' }
   /** Sent for every frame a pinch is held. `slide` is how far the hand moved to the person's right since the last one, in palm lengths. */
   | { type: 'hold'; slide: number }
 
@@ -55,6 +57,11 @@ export interface TrackedHand {
   pose: HandPose
 }
 
+interface Turn {
+  time: number
+  wide: number
+}
+
 interface Track extends TrackedHand {
   /** The pose the last frames point to, for how many frames in a row, and the camera time of the first. */
   next: { pose: HandPose; frames: number; since: number }
@@ -68,6 +75,10 @@ interface Track extends TrackedHand {
   waiting: number | null
   /** Position across the picture and palm length of a hand holding a pinch. */
   grip: { x: number; palm: number }
+  /** How wide the hand looked over the last moments; see `breadth`. Oldest first. */
+  turns: Turn[]
+  /** Camera time of its last slap. */
+  slappedAt: number
   seenAt: number
   /** Camera timestamps of the last frame searched for, and measured from, this hand. */
   triedFrame: number
@@ -79,6 +90,7 @@ const THUMB_TIP = 4
 const INDEX_KNUCKLE = 5
 const INDEX_TIP = 8
 const MIDDLE_KNUCKLE = 9
+const PINKY_KNUCKLE = 17
 /** The four joints of the index, middle, ring and little fingers, knuckle to tip. */
 const FINGERS = [
   [5, 6, 7, 8],
@@ -118,6 +130,24 @@ const STEADY_FRAMES = 2
 /** How much of the hand's latest movement counts right away. Lower is steadier but slower. */
 const DRAG_SMOOTHING = 0.5
 
+/*
+ * A slap shows as the palm suddenly looking wider for its length. That happens
+ * when a hand turns flat to the camera (about 0.4 to 0.65) and when it tips its
+ * fingers at the camera (about 0.65 to 1). The 3D joints are no help: they read
+ * about the same however far the hand is turned.
+ */
+/** How many times wider the palm has to get, and how wide it has to end up. */
+const SLAP_GROWTH = 1.35
+const SLAP_WIDE = 0.5
+/** The longest that can take, in seconds. */
+const SLAP_SECONDS = 0.4
+/** Seconds before the same hand can slap again, so one turn counts once. */
+const SLAP_REST = 1
+/** Hands are easily lost while they're edge-on. One that comes back within this many seconds carries on from there. */
+const SLAP_GAP = 1.5
+/** Going unseen for longer than this counts as being lost. */
+const LOST_SECONDS = 0.1
+
 const MAX_HANDS = 2
 /** How long a hand can go unseen before it's forgotten. */
 const FORGET_AFTER_MS = 500
@@ -126,6 +156,12 @@ const SEARCH_EVERY = 4
 /** Width of the zoomed-in view, in palm lengths. */
 const FOLLOW_ZOOM = 6
 const MIN_FOLLOW_SIZE = 130
+/**
+ * The view stays put until the hand has drifted this share of its width from the middle, or needs a view this many
+ * times wider or narrower. Following a hand works from where it was in the last picture, so every move of the view is a stumble.
+ */
+const VIEW_DRIFT = 0.2
+const VIEW_ZOOM = 1.5
 /** Smallest share of the view a palm can fill and still be read reliably. */
 const MIN_PALM_SHARE = 0.13
 
@@ -141,7 +177,13 @@ function bend(shape: Point3D[], [knuckle, middle, end, tip]: number[]) {
   return (Math.acos(clamp(dot / (Math.hypot(...first) * Math.hypot(...last)), -1, 1)) * 180) / Math.PI
 }
 
-/** What one frame shows about a hand's shape. */
+/** How wide the palm looks across its knuckles for its length: near 0 edge-on, and about 0.65 flat to the camera. */
+function breadth(joints: Point[], palm: number) {
+  const [wrist, index, pinky] = [joints[WRIST], joints[INDEX_KNUCKLE], joints[PINKY_KNUCKLE]]
+  return Math.abs((index.x - wrist.x) * (pinky.y - wrist.y) - (index.y - wrist.y) * (pinky.x - wrist.x)) / (palm * palm)
+}
+
+/** What one frame shows about a hand's shape. *//** What one frame shows about a hand's shape. */
 function measure(joints: Point[], shape: Point3D[], palm: number) {
   const [index, ...others] = FINGERS.map((finger) => bend(shape, finger))
   // The 3D joints are partly guesswork, so how far the finger reaches in the picture has a say too.
@@ -192,6 +234,21 @@ export function createHandTracks(width: number, height: number) {
   let searchIndex = 0
   let step = 0
   let nextId = 1
+  /** The last hand that went out of sight, and the camera time it was last seen. */
+  let gone: { turns: Turn[]; slappedAt: number; time: number } | null = null
+  /** The section being followed. */
+  let view: Region | null = null
+
+  /** The last view if it still fits, or the new one. */
+  const steady = (next: Region): Region => {
+    const middle = ({ x, y, size }: Region) => ({ x: x + size / 2, y: y + size / 2 })
+    const fits =
+      view &&
+      distance(middle(view), middle(next)) < VIEW_DRIFT * view.size &&
+      Math.max(view.size / next.size, next.size / view.size) < VIEW_ZOOM
+    if (!view || !fits) view = next
+    return view
+  }
 
   const around = (points: Point[], size: number): Region => {
     const xs = points.map((p) => p.x)
@@ -227,6 +284,11 @@ export function createHandTracks(width: number, height: number) {
       return tracks
     },
 
+    /** The section last returned to follow a hand, rather than to search for one. */
+    get view() {
+      return view
+    },
+
     /** The section to search next, or null to wait for the next camera frame. */
     nextRegion(frameTime: number): Region | null {
       step++
@@ -235,7 +297,7 @@ export function createHandTracks(width: number, height: number) {
 
       const due = tracks.filter((t) => t.triedFrame !== frameTime).sort((a, b) => a.seenAt - b.seenAt)
       if (due.length === 0) return null
-      const region = follow(due[0])
+      const region = steady(follow(due[0]))
       due[0].triedFrame = frameTime
       for (const track of due) if (contains(region, track)) track.triedFrame = frameTime
       return region
@@ -259,6 +321,7 @@ export function createHandTracks(width: number, height: number) {
         if (track && matched.has(track)) continue
         if (!track) {
           if (tracks.length >= MAX_HANDS) continue
+          const returning = gone !== null && tracks.length === 0 && frameTime - gone.time < SLAP_GAP
           track = {
             id: nextId++,
             side: detection.side,
@@ -275,9 +338,11 @@ export function createHandTracks(width: number, height: number) {
             pinch: 'new',
             waiting: null,
             grip: { x: 0, palm },
+            turns: returning ? gone!.turns : [],
+            slappedAt: returning ? gone!.slappedAt : -Infinity,
             seenAt: now,
             triedFrame: frameTime,
-            measuredFrame: -1,
+            measuredFrame: returning ? gone!.time : -1,
           }
           tracks.push(track)
         }
@@ -294,12 +359,30 @@ export function createHandTracks(width: number, height: number) {
 
         // The same frame can be searched twice. Count it once.
         if (track.measuredFrame === frameTime) continue
+        const unseen = frameTime - track.measuredFrame
         track.measuredFrame = frameTime
         // In many fists the thumb is well away from the index tip, so only a hand that isn't one can get ready to pinch.
         if (track.pose === 'open' && look.gap > PINCH_OPEN && look.fold < PINCH_FOLD) track.armed.pinch = true
         if (looksOpen(look)) track.armed.fist = true
         // Pinches have a fairly straight index finger from start to end. A closing hand doesn't.
         if (track.pose === 'pinch' && look.fold > FIST_FOLD) track.pinch = 'spent'
+
+        // Time out of sight doesn't count, so a hand lost partway through its turn still finishes it.
+        if (unseen > LOST_SECONDS && unseen < SLAP_GAP) track.turns = track.turns.map((turn) => ({ ...turn, time: turn.time + unseen }))
+        track.turns = track.turns.filter(({ time }) => frameTime - time <= SLAP_SECONDS)
+        // Only an open hand counts, or letting go of a pinch would look like a turn.
+        const open = !looksClosed(look) && look.gap > PINCH_OPEN && track.pose !== 'fist'
+        if (open) track.turns.push({ time: frameTime, wide: breadth(joints, palm) })
+        const wide = Math.min(...track.turns.slice(-STEADY_FRAMES).map((turn) => turn.wide))
+        const narrower = track.turns.filter((turn) => wide > turn.wide * SLAP_GROWTH)
+        if (open && wide > SLAP_WIDE && narrower.length >= STEADY_FRAMES && frameTime - track.slappedAt > SLAP_REST) {
+          track.slappedAt = frameTime
+          track.turns = []
+          // Whatever looked like a pinch on the way wasn't one.
+          track.pinch = 'spent'
+          track.waiting = null
+          motions.push({ type: 'slap' })
+        }
 
         const pose = readPose(track, look)
         const { x } = joints[MIDDLE_KNUCKLE]
@@ -356,6 +439,9 @@ export function createHandTracks(width: number, height: number) {
         motions.push({ type: 'pinch' })
       }
 
+      for (const { turns, slappedAt, measuredFrame, seenAt } of tracks) {
+        if (now - seenAt > FORGET_AFTER_MS) gone = { turns, slappedAt, time: measuredFrame }
+      }
       tracks = tracks.filter((track) => now - track.seenAt <= FORGET_AFTER_MS)
       return motions
     },

@@ -17,7 +17,8 @@ export function useHandCamera(onMotion: (motion: HandMotion) => void) {
   const watcher = useRef<((motion: HandMotion) => void) | null>(null)
 
   const handleMotion = useEffectEvent((motion: HandMotion) => {
-    setStatus('used')
+    // Any hand that turns to the camera fast enough is a slap, so it doesn't show that someone has learned the motions.
+    if (motion.type !== 'slap') setStatus('used')
     onMotion(motion)
     watcher.current?.(motion)
   })

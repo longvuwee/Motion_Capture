@@ -1,4 +1,5 @@
 import { DataTexture, RedFormat, TextureLoader, UnsignedByteType } from 'three'
+import armsOutstretched from '../images/arms-outstretched.png'
 import headphones from '../images/headphones.png'
 import upsideDown from '../images/upside-down.png'
 
@@ -233,3 +234,5 @@ export function catSprite() {
 /** Smiski figures, from photos Long supplied. */
 export const loadHeadphones = () => new TextureLoader().load(headphones)
 export const loadUpsideDown = () => new TextureLoader().load(upsideDown)
+/** A still from an anime, supplied by Long. */
+export const loadArmsOutstretched = () => new TextureLoader().load(armsOutstretched)

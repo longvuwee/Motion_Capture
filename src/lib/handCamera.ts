@@ -1,5 +1,5 @@
 import { createHandTracks, type HandMotion, type Region, type TrackedHand } from './handTracks'
-import type { WorkerReply } from './handWorker'
+import type { WorkerReply, WorkerRequest } from './handWorker'
 
 /** Width and height of the picture sent to the hand tracker. */
 const PICTURE_SIZE = 384
@@ -106,7 +106,8 @@ export function startHandCamera({ onReady, onFrame, onMotion, onFailure }: HandC
         })
         if (stopped) return picture.close()
         searched = { region, frameTime }
-        thread.postMessage(picture, [picture])
+        const request: WorkerRequest = { picture, following: region === tracks.view }
+        thread.postMessage(request, [picture])
       } catch (error) {
         fail(error)
       }

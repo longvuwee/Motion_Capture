@@ -6,6 +6,7 @@ import HandGuide from './components/HandGuide'
 import Hero from './components/Hero'
 import MusicProvider from './components/MusicProvider'
 import RecordPlayers from './components/RecordPlayers'
+import type { RoomControls } from './components/RoomCanvas'
 import ScrollThumb from './components/ScrollThumb'
 import StandUp from './components/StandUp'
 import { randomColorway } from './data/colorways'
@@ -50,10 +51,12 @@ function rememberGuide() {
 const App = () => {
   const { picked, applied, pick } = useColorway()
   const music = useRef<MusicControls>(null)
+  const room = useRef<RoomControls>(null)
   const camera = useHandCamera((motion) => {
     if (motion.type === 'hold') music.current?.changeVolume(motion.slide * VOLUME_PER_PALM)
     else if (motion.type === 'doublePinch') music.current?.next()
     else if (motion.type === 'fist') music.current?.toggle()
+    else if (motion.type === 'slap') room.current?.slap()
     else pick(randomColorway(picked))
   })
   const { clearFailure } = camera
@@ -72,7 +75,7 @@ const App = () => {
   return (
     <>
       <Suspense>
-        <RoomCanvas colorway={applied} seated={seated} onSit={() => setSeated(true)} />
+        <RoomCanvas controls={room} colorway={applied} seated={seated} onSit={() => setSeated(true)} />
       </Suspense>
       <main inert={seated} className={`relative z-10 transition-opacity duration-300 ${seated ? 'opacity-0' : ''}`}>
         <MusicProvider controls={music}>

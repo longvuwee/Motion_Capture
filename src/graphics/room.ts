@@ -446,6 +446,8 @@ export function createRoom() {
     frame,
     freeSeat,
     lightSeat: kitchen.lightSeat,
+    /** Shows the man `age` seconds after the visitor slapped him. Call `frame` first. */
+    slapped: (age: number) => kitchen.slapped(age, camera.position),
 
     dispose() {
       const surfaces = new Set<ShaderMaterial>()

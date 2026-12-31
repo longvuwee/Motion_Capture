@@ -6,6 +6,7 @@ Long Vu's portfolio, set in a dithered room. Turn the camera on to control it by
 - Pinch twice, quickly, to skip to the next song.
 - Pinch and hold, then move right for louder or left for quieter.
 - Close your hand to play or pause the music.
+- Sit next to Long at the counter, quickly turn or flick your open hand toward the camera to slap him.
 
 ```bash
 pnpm install
@@ -35,6 +36,7 @@ positions, never the picture, for tuning the numbers at the top of `src/lib/hand
 | His shirt: his build, the collar, buttons and seams, and how far he slumps or sits up | `src/graphics/shirt.ts` |
 | His neck, and how it bends when he turns | `src/graphics/neck.ts` |
 | His face, glasses and hair | `src/graphics/face.ts` |
+| What a slap does to him, and for how long | `src/graphics/slap.ts` |
 | Which stool is free to sit on | `FREE_SEAT` in `src/graphics/kitchen.ts` |
 | How long sitting down takes | `SIT_TIME` in `src/graphics/stage.ts` |
 | How long the camera rests at the counter | the height of `#seat` in `src/App.tsx` |
@@ -46,6 +48,7 @@ positions, never the picture, for tuning the numbers at the top of `src/lib/hand
 | How the text builds up, and how fast | `src/hooks/useDotBuild.ts` |
 | Dithering, warped light on the ceiling and counter | `src/graphics/shaders.ts` |
 | Pinch and fist sensitivity, how quick a double pinch is, when a pinch becomes a hold, how hands are searched for | constants at the top of `src/lib/handTracks.ts` |
+| How far and how quickly a wrist has to turn to count as a slap | `SLAP_GROWTH`, `SLAP_WIDE` and `SLAP_SECONDS` in `src/lib/handTracks.ts` |
 | How far you move to change the volume | `VOLUME_PER_PALM` in `src/App.tsx` |
 | Hand motions shown in the camera popup | `src/data/gestures.ts` |
 | Hand poses the popup can animate | `POSES` in `src/lib/handPoses.ts` |
@@ -55,7 +58,7 @@ positions, never the picture, for tuning the numbers at the top of `src/lib/hand
 ## Adding a hand motion
 
 Each entry in `src/data/gestures.ts` gets its own row and animation in the popup. A hand has a side, a pose
-(`indexPinch`, `middlePinch`, `ringPinch`, `pinkyPinch` or `fist`) and an optional drag, in palm lengths. Set `quick` to
+(`indexPinch`, `middlePinch`, `ringPinch`, `pinkyPinch`, `fist` or `open`) and an optional drag, in palm lengths. `turns` turns it at the wrist. Set `quick` to
 1 or 2 for quick pinches instead of a held pose. Pinching with both hands and pulling them apart is:
 
 ```ts

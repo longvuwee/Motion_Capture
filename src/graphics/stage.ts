@@ -9,7 +9,9 @@ import {
   Scene,
   ShaderMaterial,
   UnsignedByteType,
+  Vector2,
   Vector3,
+  Vector4,
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three'
@@ -19,11 +21,12 @@ import { DOT_SIZE } from '../lib/dotMasks'
 import { blueNoise, NOISE_SIZE } from './blueNoise'
 import { createRoom, SEAT_STOP, type View } from './room'
 import { compositeFragment, quadVertex } from './shaders'
+import { SLAP_AGAIN, SLAP_TIME } from './slap'
 
 /** How often the koi move. Everything else holds still between slower steps; see GIF_FPS in room.ts. */
 const AMBIENT_FPS = 24
-/** The corner the goodbye text covers on wide screens, in CSS pixels. The room darkens there so nothing cuts through the words. */
-const GOODBYE_TEXT = { width: 640, height: 470 }
+/** The id of the text on the last wall. The room darkens behind it, whatever its size and wherever it scrolls. */
+export const SHADED_TEXT = 'contact'
 const TEXT_SHADE = 0.62
 /** How long sitting down and standing up take, in seconds. */
 const SIT_TIME = 2.4
@@ -48,6 +51,8 @@ export interface Stage {
   setSeated(seated: boolean): void
   /** Lights the stool up fully while someone points at it. */
   setSeatHovered(hovered: boolean): void
+  /** Slaps the man, if the visitor is sitting next to him. */
+  slap(): void
   /** In scroll order. */
   setCues(cues: Cue[]): void
   dispose(): void
@@ -93,7 +98,9 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void, onSeatM
       uRoomColor: { value: new Vector3() },
       uLightColor: { value: new Vector3() },
       uWavesColor: { value: new Vector3() },
-      uTextShade: { value: new Vector3(1, 1, 0) },
+      uTextBox: { value: new Vector4() },
+      uTextShade: { value: 0 },
+      uCanvasSize: { value: new Vector2(1, 1) },
     },
   })
   const quadScene = new Scene()
@@ -107,6 +114,8 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void, onSeatM
   let seated = false
   /** 0 is standing, 1 is on the stool. */
   let sitting = 0
+  /** Seconds since the last slap landed. */
+  let slapAge = SLAP_TIME
   let seatHovered = false
   let seatFree = false
   let ambientTick = -1
@@ -127,6 +136,7 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void, onSeatM
     canvas.style.width = `${(width * dot) / ratio}px`
     canvas.style.height = `${(height * dot) / ratio}px`
     view = { width, height, cssHeight: window.innerHeight }
+    composite.uniforms.uCanvasSize.value.set((width * dot) / ratio, (height * dot) / ratio)
     dirty = true
   }
 
@@ -197,18 +207,30 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void, onSeatM
       dirty = true
     }
 
+    const reacting = slapAge < SLAP_TIME
+    if (reacting) dirty = true
+
     if (!dirty) return
     dirty = false
 
     room.frame(stop, easeSoftly(sitting), pointer.x, pointer.y, view)
+    if (reacting) {
+      // Just the look on his face for anyone who has asked for less motion.
+      room.slapped(reducedMotion.matches ? Math.max(SLAP_AGAIN, slapAge) : slapAge)
+      slapAge += elapsed
+      if (slapAge >= SLAP_TIME) room.slapped(SLAP_TIME)
+    }
     placeSeat()
     // Breathes slowly to say it can be clicked.
     const glow = seatHovered ? 0.85 : 0.4 + 0.22 * Math.sin((tick / AMBIENT_FPS) * 3)
     room.lightSeat(seatFree ? glow : 0)
     // Darkens only as the text arrives, late in the last turn.
     const arrived = Math.max(0, 1 - (SEAT_STOP + 1 - stop) / 0.25)
-    const shade = view.width < view.height ? 0 : TEXT_SHADE * arrived
-    composite.uniforms.uTextShade.value.set(GOODBYE_TEXT.width / window.innerWidth, GOODBYE_TEXT.height / window.innerHeight, shade)
+    composite.uniforms.uTextShade.value = TEXT_SHADE * arrived
+    if (arrived > 0) {
+      const box = document.getElementById(SHADED_TEXT)?.getBoundingClientRect()
+      if (box) composite.uniforms.uTextBox.value.set(box.left, box.top, box.right, box.bottom)
+    }
 
     renderer.setRenderTarget(target)
     renderer.render(room.scene, room.camera)
@@ -241,6 +263,10 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void, onSeatM
     setSeatHovered(next) {
       seatHovered = next
       dirty = true
+    },
+
+    slap() {
+      if (sitting === 1 && slapAge >= SLAP_AGAIN) slapAge = 0
     },
 
     setCues(next) {

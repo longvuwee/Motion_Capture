@@ -28,6 +28,10 @@ export const stillTime = (gesture: Gesture) => (gesture.quick ? QUICK[0].from + 
 
 /** How far the hand is turned, in radians. Seen from the thumb's side, a pinch makes a clear ring. */
 const TURN = -0.7
+/** A hand that turns at the wrist goes from edge-on to flat, in this many milliseconds. */
+const EDGE_ON = -1.5
+const FLAT = 0
+const TURNING = 200
 const TILT = 0.12
 
 /** Sizes below are in palms, like the skeleton. */
@@ -55,9 +59,9 @@ const progress = (time: number, start: number, length: number) =>
   ease(Math.min(1, Math.max(0, (time - start) / length)))
 
 /** The hand as seen on the page. The third number is how near it is. */
-function view([x, y, z]: Vector): Vector {
-  const across = x * Math.cos(TURN) + z * Math.sin(TURN)
-  const near = z * Math.cos(TURN) - x * Math.sin(TURN)
+function view([x, y, z]: Vector, turn = TURN): Vector {
+  const across = x * Math.cos(turn) + z * Math.sin(turn)
+  const near = z * Math.cos(turn) - x * Math.sin(turn)
   return [across, y * Math.cos(TILT) - near * Math.sin(TILT), near * Math.cos(TILT) + y * Math.sin(TILT)]
 }
 
@@ -65,6 +69,7 @@ function drawHand(
   context: CanvasRenderingContext2D,
   hand: GestureHand,
   bent: number,
+  turn: number,
   place: (point: Flat) => Flat,
   scale: number,
   light: string,
@@ -82,14 +87,15 @@ function drawHand(
     context.stroke()
     if (closed) context.fill()
   }
-  const palm = PALM.map(view)
+  const seen = (point: Vector) => view(point, turn)
+  const palm = PALM.map(seen)
   const digits = [
     ...FINGERS.map((finger) => ({
-      joints: fingerJoints(pose, finger).map(view),
+      joints: fingerJoints(pose, finger).map(seen),
       width: finger === 'pinky' ? FINGER_WIDTH * 0.88 : FINGER_WIDTH,
       used: moved.includes(finger),
     })),
-    { joints: thumbJoints(pose).map(view), width: THUMB_WIDTH, used: true },
+    { joints: thumbJoints(pose).map(seen), width: THUMB_WIDTH, used: true },
   ].sort((a, b) => a.joints[3][2] - b.joints[3][2])
   const drawDigits = (used: boolean) => {
     for (const digit of digits) {
@@ -124,6 +130,7 @@ export function drawGesture(
   )
   const beat = beats.findLast(({ from }) => now >= from)
   const flashed = beat ? now - beat.from : Infinity
+  const turned = progress(now, closed, TURNING) - progress(now, LOOP - RETURN, RETURN)
   const moved = progress(now, closed + HOLD * 0.15, HOLD * 0.65) - progress(now, LOOP - RETURN, RETURN)
 
   const boxes = hands.map(({ side, drag = { x: 0, y: 0 } }) => {
@@ -169,11 +176,12 @@ export function drawGesture(
       context.stroke()
       context.setLineDash([])
     }
-    drawHand(context, hand, bent, at(moved), scale, light)
+    const turn = hand.turns ? EDGE_ON + (FLAT - EDGE_ON) * turned : TURN
+    drawHand(context, hand, bent, turn, at(moved), scale, light)
 
     context.strokeStyle = light
     context.lineWidth = RAYS.width * scale
-    if (beat && flashed < FLASH && now < beat.to + beat.opening / 2) {
+    if (beat && hand.pose !== 'open' && flashed < FLASH && now < beat.to + beat.opening / 2) {
       const spread = 0.12 * (flashed / FLASH)
       for (const degrees of RAYS.angles) {
         const angle = (degrees * Math.PI) / 180

@@ -34,6 +34,15 @@ export function useMusicPlayer(songs: Song[]) {
     if (audio.current) audio.current.volume = volume
   }, [volume])
 
+  // Switching tabs, minimizing the window or leaving the page stops the music. It stays paused until the visitor plays it again.
+  useEffect(() => {
+    const pauseWhenHidden = () => {
+      if (document.hidden) audio.current?.pause()
+    }
+    document.addEventListener('visibilitychange', pauseWhenHidden)
+    return () => document.removeEventListener('visibilitychange', pauseWhenHidden)
+  }, [])
+
   // The new address reaches the element after a render, so playing has to wait for it.
   useEffect(() => {
     if (!playNext.current) return
