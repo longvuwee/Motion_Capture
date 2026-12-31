@@ -4,7 +4,8 @@ import ColorWheel from './components/ColorWheel'
 import Contact from './components/Contact'
 import HandGuide from './components/HandGuide'
 import Hero from './components/Hero'
-import ProjectGrid from './components/ProjectGrid'
+import MusicProvider from './components/MusicProvider'
+import RecordPlayers from './components/RecordPlayers'
 import ScrollThumb from './components/ScrollThumb'
 import { randomColorway } from './data/colorways'
 import { useColorway } from './hooks/useColorway'
@@ -71,10 +72,12 @@ const App = () => {
         <RoomCanvas colorway={applied} />
       </Suspense>
       <main className="relative z-10">
-        <Hero music={music} />
-        {/* Nothing but the room: the camera passes the ceiling and turns to the guitar wall, where the projects scroll in. */}
-        <div id="ceiling" aria-hidden="true" className="h-[200svh]" />
-        <ProjectGrid room={applied.room} />
+        <MusicProvider controls={music}>
+          <Hero />
+          {/* Nothing but the room: the camera passes the ceiling and turns to the guitar wall. The record players scroll in during that turn. */}
+          <div id="ceiling" aria-hidden="true" className="h-[130svh]" />
+          <RecordPlayers />
+        </MusicProvider>
         <Contact />
       </main>
       <ScrollThumb />

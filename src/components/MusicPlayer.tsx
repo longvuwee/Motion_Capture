@@ -1,17 +1,13 @@
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { songs } from '../data/songs'
-import { type MusicControls, useMusicPlayer } from '../hooks/useMusicPlayer'
-import { useSpacebar } from '../hooks/useSpacebar'
+import { useMusic } from '../hooks/useMusic'
 import MusicBar from './MusicBar'
 import { ArtistLine, PlayButtons, SeekBar, VolumeSlider } from './MusicParts'
 import PixelIcon from './PixelIcon'
 import PixelRecord from './PixelRecord'
 
-const MusicPlayer = ({ controls }: { controls: Ref<MusicControls> }) => {
-  const player = useMusicPlayer(songs)
-  useImperativeHandle(controls, () => ({ toggle: player.toggle, next: player.next, changeVolume: player.changeVolume }))
-  useSpacebar(player.toggle)
-
+const MusicPlayer = () => {
+  const player = useMusic()
   const card = useRef<HTMLElement>(null)
   /** True once the last of the card has scrolled off the top of the window. */
   const [passed, setPassed] = useState(false)
@@ -28,8 +24,6 @@ const MusicPlayer = ({ controls }: { controls: Ref<MusicControls> }) => {
 
   return (
     <section ref={card} aria-label="Music player" className="w-full max-w-[25rem] sm:w-[25rem] border-2 border-white/80 bg-matte/80 p-4">
-      <audio {...player.audioProps} />
-
       <div className="flex items-center gap-4">
         <PixelRecord spinning={player.playing} />
         <div className="min-w-0" aria-live="polite">

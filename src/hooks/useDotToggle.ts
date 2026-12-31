@@ -3,8 +3,8 @@ import { dotMasks, showDots } from '../lib/dotMasks'
 import { pageReady } from '../lib/pageReady'
 
 /** How long the element takes to build up and to break apart, in milliseconds. */
-const APPEAR = 1400
-const DISAPPEAR = 450
+const APPEAR = 500
+const DISAPPEAR = 300
 
 /** Builds an element up dot by dot when `visible` turns true, and breaks it apart when it turns false. */
 export function useDotToggle<T extends HTMLElement>(visible: boolean) {

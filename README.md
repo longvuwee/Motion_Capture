@@ -21,9 +21,9 @@ positions, never the picture, for tuning the numbers at the top of `src/lib/hand
 | To change | Edit |
 |---|---|
 | Name, email, links | `src/data/profile.ts` |
-| Music | drop files named `Title - Artist.mp3` into `src/music`; they appear in the player in order of file name |
+| Music | drop files named `Title - Artist.mp3` into `src/music`; each one appears in the player and gets a record player on the guitar wall, in order of file name |
 | 8-bit icons | `src/components/PixelIcon.tsx` |
-| Projects | `src/data/projects.ts` |
+| How the record players look | `src/components/PixelTurntable.tsx` |
 | Default colors | `--room`, `--light` and `--waves` in `src/index.css` (the Colorway panel's "Copy as CSS" gives you all three lines) |
 | The font, its chunkiness and wobble | constants at the top of `scripts/make-display-font.py` |
 | Color presets | `src/data/colorways.ts` |
@@ -34,7 +34,7 @@ positions, never the picture, for tuning the numbers at the top of `src/lib/hand
 | The man at the counter | `src/graphics/drinker.ts` |
 | The koi: how many, how big, how fast, how they swim | `src/graphics/koi.ts` |
 | When the camera moves as you scroll | `measureCues` in `src/components/RoomCanvas.tsx` |
-| How long the camera takes to reach the guitar wall and projects | the height of `#ceiling` in `src/App.tsx` |
+| How long the camera takes to reach the guitar wall and record players | the height of `#ceiling` in `src/App.tsx` |
 | Dot size | `DOT_SIZE` in `src/lib/dotMasks.ts` |
 | How the text builds up, and how fast | `src/hooks/useDotBuild.ts` |
 | Dithering, warped light on the ceiling and counter | `src/graphics/shaders.ts` |

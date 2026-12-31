@@ -73,7 +73,7 @@ const SHOTS: Shot[] = [
   },
   // Passing the ceiling, as if lying on the sofa.
   { wide: { position: new Vector3(0.7, 0.9, 0.4), target: new Vector3(0.8, 4.4, -4.5) }, shift: 0 },
-  // Projects: the guitars on the left wall.
+  // Record players: the guitars on the left wall.
   {
     wide: { position: new Vector3(-0.55, 1.4, GUITARS_Z), target: new Vector3(ROOM_MIN.x, 1.3, GUITARS_Z) },
     tall: { position: new Vector3(1.2, 1.4, GUITARS_Z), target: new Vector3(ROOM_MIN.x, 1.3, GUITARS_Z) },
