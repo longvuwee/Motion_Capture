@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import type { Colorway } from '../data/colorways'
 import { createStage, type Cue, type Stage } from '../graphics/stage'
 import { markRoomDrawn } from '../lib/pageReady'
+import PixelIcon from './PixelIcon'
 
-/** Ties the room camera's four shots to the sections of the page. */
+/** Ties the room camera's five shots to the sections of the page. */
 function measureCues(): Cue[] {
   const end = document.documentElement.scrollHeight - window.innerHeight
   /** Scroll positions where a section first fills the window, and where it starts to leave. */
@@ -18,24 +19,43 @@ function measureCues(): Cue[] {
   const guitarsStart = ceilingEnd + window.innerHeight * 0.6
   // With no songs there are no record players, so the camera moves straight on.
   const recordsEnd = document.getElementById('records') ? span('records')[1] : guitarsStart
+  const [seatStart, seatEnd] = span('seat')
   return [
     { y: 0, stop: 0 },
     { y: ceilingStart, stop: 1 },
     { y: guitarsStart, stop: 2 },
     { y: recordsEnd, stop: 2 },
-    { y: end, stop: 3 },
+    { y: seatStart, stop: 3 },
+    { y: seatEnd, stop: 3 },
+    { y: end, stop: 4 },
   ]
 }
 
-const RoomCanvas = ({ colorway }: { colorway: Colorway }) => {
+interface RoomCanvasProps {
+  colorway: Colorway
+  /** Whether the visitor is on the stool next to the man. */
+  seated: boolean
+  onSit: () => void
+}
+
+const RoomCanvas = ({ colorway, seated, onSit }: RoomCanvasProps) => {
   const host = useRef<HTMLDivElement>(null)
+  const seat = useRef<HTMLButtonElement>(null)
   const stage = useRef<Stage | null>(null)
 
   useEffect(() => {
     if (!host.current) return
     let current: Stage
     try {
-      current = createStage(host.current, markRoomDrawn)
+      current = createStage(host.current, markRoomDrawn, (box) => {
+        if (!seat.current) return
+        const { style } = seat.current
+        style.visibility = box ? 'visible' : 'hidden'
+        if (!box) return
+        style.transform = `translate(${box.left}px, ${box.top}px)`
+        style.width = `${box.width}px`
+        style.height = `${box.height}px`
+      })
     } catch {
       // No WebGL: the page keeps its flat room-color background.
       markRoomDrawn()
@@ -56,8 +76,33 @@ const RoomCanvas = ({ colorway }: { colorway: Colorway }) => {
     stage.current?.setColors(colorway)
   }, [colorway])
 
+  useEffect(() => {
+    stage.current?.setSeated(seated)
+  }, [seated])
+
+  const light = () => stage.current?.setSeatHovered(true)
+  const dim = () => stage.current?.setSeatHovered(false)
+
   return (
-    <div ref={host} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-1 overflow-hidden" />
+    <>
+      <div ref={host} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-1 overflow-hidden" />
+      {/* Laid over the free stool, which only exists as pixels. The stage moves it along. */}
+      <button
+        ref={seat}
+        type="button"
+        onClick={onSit}
+        onPointerEnter={light}
+        onPointerLeave={dim}
+        onFocus={light}
+        onBlur={dim}
+        className="group invisible fixed top-0 left-0 z-12"
+      >
+        <span className="bob absolute bottom-full left-1/2 mb-1 flex -translate-x-1/2 flex-col items-center gap-1.5 whitespace-nowrap">
+          <span className="border-2 border-white/80 bg-matte/95 px-3 py-1.5 text-lg leading-tight group-hover:text-light">Sit here</span>
+          <PixelIcon name="down" />
+        </span>
+      </button>
+    </>
   )
 }
 

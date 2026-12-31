@@ -17,13 +17,16 @@ import type { Colorway } from '../data/colorways'
 import { hsvToRgb } from '../lib/color'
 import { DOT_SIZE } from '../lib/dotMasks'
 import { blueNoise, NOISE_SIZE } from './blueNoise'
-import { createRoom, LAST_STOP, type View } from './room'
+import { createRoom, SEAT_STOP, type View } from './room'
 import { compositeFragment, quadVertex } from './shaders'
 
 /** How often the koi move. Everything else holds still between slower steps; see GIF_FPS in room.ts. */
 const AMBIENT_FPS = 24
-/** The corner the contact text covers on wide screens, in CSS pixels. The room darkens there so the stools don't cut through the words. */
-const CONTACT_TEXT = { width: 510, height: 358, shade: 0.62 }
+/** The corner the goodbye text covers on wide screens, in CSS pixels. The room darkens there so nothing cuts through the words. */
+const GOODBYE_TEXT = { width: 640, height: 470 }
+const TEXT_SHADE = 0.62
+/** How long sitting down and standing up take, in seconds. */
+const SIT_TIME = 2.4
 
 /** At page scroll `y`, in pixels, the camera reaches a shot. Two in a row with the same stop hold it there. */
 export interface Cue {
@@ -31,17 +34,35 @@ export interface Cue {
   stop: number
 }
 
+/** Where the free stool is on screen, in CSS pixels from the top left. */
+export interface SeatBox {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
 export interface Stage {
   setColors(colorway: Colorway): void
+  /** Moves the camera onto the free stool, or back to where the scroll position puts it. */
+  setSeated(seated: boolean): void
+  /** Lights the stool up fully while someone points at it. */
+  setSeatHovered(hovered: boolean): void
   /** In scroll order. */
   setCues(cues: Cue[]): void
   dispose(): void
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const ease = (t: number) => t * t * (3 - 2 * t)
+/** Starts and stops more gently than ease, for sitting down and standing up. */
+const easeSoftly = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
 
-/** Throws if WebGL is unavailable; the page then falls back to a flat CSS background. */
-export function createStage(host: HTMLElement, onFirstFrame: () => void): Stage {
+/**
+ * Throws if WebGL is unavailable; the page then falls back to a flat CSS background.
+ * `onSeatMove` gets the free stool's place on screen as it moves, or null while nobody can sit on it.
+ */
+export function createStage(host: HTMLElement, onFirstFrame: () => void, onSeatMove: (box: SeatBox | null) => void): Stage {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const renderer = new WebGLRenderer({ antialias: false, alpha: false, stencil: false })
   const canvas = renderer.domElement
@@ -83,6 +104,11 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void): Stage 
 
   let cues: Cue[] = [{ y: 0, stop: 0 }]
   let stop = 0
+  let seated = false
+  /** 0 is standing, 1 is on the stool. */
+  let sitting = 0
+  let seatHovered = false
+  let seatFree = false
   let ambientTick = -1
   let previousTime = performance.now()
   let dirty = true
@@ -122,7 +148,23 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void): Stage 
     // Past the ceiling the camera swings around the room: ease in and out of each turn,
     // and cut between shots for anyone who has asked for less motion.
     if (reducedMotion.matches) return progress < 0.5 ? from.stop : to.stop
-    return lerp(from.stop, to.stop, progress * progress * (3 - 2 * progress))
+    return lerp(from.stop, to.stop, ease(progress))
+  }
+
+  const placeSeat = () => {
+    const wasFree = seatFree
+    seatFree = !seated && sitting === 0 && Math.abs(stop - SEAT_STOP) < 0.12
+    if (!seatFree) {
+      if (wasFree) {
+        seatHovered = false
+        onSeatMove(null)
+      }
+      return
+    }
+    const { left, right, top, bottom } = room.freeSeat()
+    const width = canvas.offsetWidth
+    const height = canvas.offsetHeight
+    onSeatMove({ left: left * width, top: top * height, width: (right - left) * width, height: (bottom - top) * height })
   }
 
   const render = (now: number) => {
@@ -143,6 +185,12 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void): Stage 
       stop = lerp(stop, goal, follow)
       dirty = true
     }
+    const sittingGoal = seated ? 1 : 0
+    if (sitting !== sittingGoal) {
+      const step = reducedMotion.matches ? 1 : elapsed / SIT_TIME
+      sitting = seated ? Math.min(1, sitting + step) : Math.max(0, sitting - step)
+      dirty = true
+    }
     if (Math.abs(pointer.goalX - pointer.x) + Math.abs(pointer.goalY - pointer.y) > 0.002) {
       pointer.x = lerp(pointer.x, pointer.goalX, follow * 0.6)
       pointer.y = lerp(pointer.y, pointer.goalY, follow * 0.6)
@@ -152,15 +200,15 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void): Stage 
     if (!dirty) return
     dirty = false
 
-    room.frame(stop, pointer.x, pointer.y, view)
-    // Darkens only as the text arrives, late in the last turn. Upright phones already keep the furniture above it.
-    const arrived = Math.max(0, 1 - (LAST_STOP - stop) / 0.25)
-    const shade = view.width < view.height ? 0 : CONTACT_TEXT.shade * arrived
-    composite.uniforms.uTextShade.value.set(
-      CONTACT_TEXT.width / window.innerWidth,
-      CONTACT_TEXT.height / window.innerHeight,
-      shade,
-    )
+    room.frame(stop, easeSoftly(sitting), pointer.x, pointer.y, view)
+    placeSeat()
+    // Breathes slowly to say it can be clicked.
+    const glow = seatHovered ? 0.85 : 0.4 + 0.22 * Math.sin((tick / AMBIENT_FPS) * 3)
+    room.lightSeat(seatFree ? glow : 0)
+    // Darkens only as the text arrives, late in the last turn.
+    const arrived = Math.max(0, 1 - (SEAT_STOP + 1 - stop) / 0.25)
+    const shade = view.width < view.height ? 0 : TEXT_SHADE * arrived
+    composite.uniforms.uTextShade.value.set(GOODBYE_TEXT.width / window.innerWidth, GOODBYE_TEXT.height / window.innerHeight, shade)
 
     renderer.setRenderTarget(target)
     renderer.render(room.scene, room.camera)
@@ -182,6 +230,16 @@ export function createStage(host: HTMLElement, onFirstFrame: () => void): Stage 
       composite.uniforms.uRoomColor.value.set(...hsvToRgb(room))
       composite.uniforms.uLightColor.value.set(...hsvToRgb(light))
       composite.uniforms.uWavesColor.value.set(...hsvToRgb(waves))
+      dirty = true
+    },
+
+    setSeated(next) {
+      seated = next
+      dirty = true
+    },
+
+    setSeatHovered(next) {
+      seatHovered = next
       dirty = true
     },
 

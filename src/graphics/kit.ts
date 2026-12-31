@@ -14,7 +14,7 @@ import {
   Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { beamFragment, cutoutFragment, glowFragment, roomFragment, surfaceVertex } from './shaders'
+import { beamFragment, cutoutFragment, glowFragment, roomFragment, surfaceVertex, wallShadowVertex } from './shaders'
 
 export type Point = [x: number, y: number, z: number]
 
@@ -29,13 +29,20 @@ export function createSurfaces(shared: Record<string, IUniform>, roomMin: Vector
       blending: NoBlending,
     })
 
-  const cutout = (albedo: number, metal: number) =>
-    material(cutoutFragment, { uAlbedo: { value: albedo }, uMetal: { value: metal } })
+  const wall = (shadow: number) =>
+    material(roomFragment, { uRoomMin: { value: roomMin }, uRoomMax: { value: roomMax }, uShadow: { value: shadow } })
+  const wallShadow = wall(1)
+  wallShadow.vertexShader = wallShadowVertex
+
+  const cutout = (albedo: number, metal: number, lit: IUniform<number> = { value: 0 }) =>
+    material(cutoutFragment, { uAlbedo: { value: albedo }, uMetal: { value: metal }, uLit: lit })
 
   return {
     material,
     /** Flooded with the room color. */
-    walls: material(roomFragment, { uRoomMin: { value: roomMin }, uRoomMax: { value: roomMax } }),
+    walls: wall(0),
+    /** Draws any mesh as the shadow it casts on the last wall. */
+    wallShadow,
     /** Black-and-white cutouts. */
     silver: cutout(0.85, 0.55),
     chrome: cutout(1, 0.8),
@@ -46,6 +53,10 @@ export function createSurfaces(shared: Record<string, IUniform>, roomMin: Vector
     black: cutout(0.1, 0.25),
     mirrorFrame: cutout(0.75, 0.6),
     hole: cutout(0.02, 0),
+    skin: cutout(0.95, 0),
+    hair: cutout(0.14, 0.3),
+    /** Black, until `lit` stipples it with the light color. */
+    signal: (lit: IUniform<number>) => cutout(0.1, 0.25, lit),
     /** Stippled with the light color, from the bottom of the shape to the top. */
     glow: (bottom: number, top: number, power: IUniform<number> = { value: 1 }) =>
       material(glowFragment, { uGlow: { value: new Vector2(bottom, top) }, uPower: power }),

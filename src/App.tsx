@@ -7,6 +7,7 @@ import Hero from './components/Hero'
 import MusicProvider from './components/MusicProvider'
 import RecordPlayers from './components/RecordPlayers'
 import ScrollThumb from './components/ScrollThumb'
+import StandUp from './components/StandUp'
 import { randomColorway } from './data/colorways'
 import { useColorway } from './hooks/useColorway'
 import { useHandCamera } from './hooks/useHandCamera'
@@ -57,6 +58,8 @@ const App = () => {
   })
   const { clearFailure } = camera
   const [panel, setPanel] = useState(firstPanel)
+  /** On the stool next to the man. The page stays put until they stand up. */
+  const [seated, setSeated] = useState(false)
 
   const showPanel = useCallback((next: Panel) => {
     setPanel(next)
@@ -69,18 +72,24 @@ const App = () => {
   return (
     <>
       <Suspense>
-        <RoomCanvas colorway={applied} />
+        <RoomCanvas colorway={applied} seated={seated} onSit={() => setSeated(true)} />
       </Suspense>
-      <main className="relative z-10">
+      <main inert={seated} className={`relative z-10 transition-opacity duration-300 ${seated ? 'opacity-0' : ''}`}>
         <MusicProvider controls={music}>
           <Hero />
           {/* Nothing but the room: the camera passes the ceiling and turns to the guitar wall. The record players scroll in during that turn. */}
           <div id="ceiling" aria-hidden="true" className="h-[130svh]" />
           <RecordPlayers />
         </MusicProvider>
+        {/* Nothing but the room again: the camera turns to the counter and rests there, so visitors can take the free stool. */}
+        <div id="seat" aria-hidden="true" className="h-[160svh]" />
         <Contact />
       </main>
-      <ScrollThumb />
+      {/* Hidden rather than removed, or the browser's own scrollbar comes back and nudges the page. */}
+      <div className={seated ? 'hidden' : undefined}>
+        <ScrollThumb />
+      </div>
+      <StandUp seated={seated} onStand={() => setSeated(false)} />
       <div className="fixed right-4 bottom-4 z-20 flex gap-2 sm:right-6 sm:bottom-6">
         <ColorWheel
           open={panel === 'wheel'}

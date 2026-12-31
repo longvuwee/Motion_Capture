@@ -236,7 +236,7 @@ const ColorWheel = ({ open, onOpenChange, picked, applied, onChange }: ColorWhee
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => onOpenChange(!open)}
-        className="flex h-12 items-center gap-3 rounded-full border border-white/25 bg-black/70 px-3.5 sm:px-5 text-[0.95rem] font-semibold backdrop-blur-md transition-transform duration-150 hover:border-white active:scale-97"
+        className="flex h-12 items-center gap-3 border-2 border-white/80 bg-matte/95 px-3.5 sm:px-5 text-[0.95rem] font-semibold transition-transform duration-150 hover:text-light active:scale-97"
       >
         <span className="color-wheel size-5 rounded-full" />
         <span className="max-sm:sr-only">Colorway</span>

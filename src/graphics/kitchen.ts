@@ -8,8 +8,10 @@ import { BEAM_SPREAD } from './shaders'
 
 export const COUNTER_HEIGHT = 1.06
 const SEAT_HEIGHT = 0.74
-/** The lamps hanging over the bar, one on each side of him, close enough for their light to reach his shoulders. */
-export const BAR_LAMPS: Point[] = [[-0.7, 2.19, 0.34], [0.7, 2.19, 0.34]]
+/** The empty stool visitors can sit on, on his left. */
+export const FREE_SEAT = { x: 1.05, height: SEAT_HEIGHT, radius: 0.25 }
+/** The lamps hanging over the bar: one on his right, near enough to catch that arm, and one on his left, between the two empty stools. */
+export const BAR_LAMPS: Point[] = [[-0.7, 2.19, 0.34], [1.6, 2.19, 0.34]]
 
 const WINE_BOTTLE: [number, number][] = [
   [0, 0], [0.04, 0], [0.041, 0.2], [0.034, 0.235], [0.016, 0.262], [0.015, 0.33], [0.018, 0.332], [0.018, 0.348], [0, 0.348],
@@ -27,9 +29,9 @@ const WINE_GLASS: [number, number][] = [
 /** Sits just proud of the glass so it shows through. */
 const WINE: [number, number][] = [[0, 0.114], [0.032, 0.122], [0.049, 0.158], [0.049, 0.176], [0, 0.176]]
 
-function stool({ black, chrome }: Surfaces): Group {
+function stool({ black, chrome }: Surfaces, cushion = black): Group {
   const group = new Group()
-  add(group, new CylinderGeometry(0.2, 0.185, 0.07, 32), black, 0, SEAT_HEIGHT - 0.035, 0)
+  add(group, new CylinderGeometry(0.2, 0.185, 0.07, 32), cushion, 0, SEAT_HEIGHT - 0.035, 0)
   add(group, new CylinderGeometry(0.2, 0.2, 0.014, 32), chrome, 0, SEAT_HEIGHT - 0.076, 0)
   for (let i = 0; i < 4; i++) {
     const angle = (i + 0.5) * (Math.PI / 2)
@@ -79,8 +81,9 @@ export function createKitchen(surfaces: Surfaces, { left, right, wall }: { left:
   add(glass, lathe(WINE, 24), hole)
 
   // Stools: his in the middle, and two empty ones on each side
-  for (const x of [-2.1, -1.05, 0, 1.05, 2.1]) {
-    const seat = stool(surfaces)
+  const seatLight = { value: 0 }
+  for (const x of [-2.1, -1.05, 0, FREE_SEAT.x, 2.1]) {
+    const seat = stool(surfaces, x === FREE_SEAT.x ? surfaces.signal(seatLight) : undefined)
     seat.position.x = x
     seat.rotation.y = x
     fixed.add(seat)
@@ -156,6 +159,11 @@ export function createKitchen(surfaces: Surfaces, { left, right, wall }: { left:
   kitchen.add(drinker.group, school.group)
   return {
     group: kitchen,
+    attend: drinker.attend,
+    /** Lights up the cushion of the free seat, 0-1. */
+    lightSeat(amount: number) {
+      seatLight.value = amount
+    },
     animate(time: number) {
       drinker.breathe(time)
       school.swim(time)

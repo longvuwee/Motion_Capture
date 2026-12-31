@@ -106,17 +106,18 @@ export function createKoi({ material }: Surfaces, swim: Swim, seed: number) {
 }
 
 /**
- * They stay between the foot rail and the counter front, below the overhang,
- * and turn back before the contact text on the left of the screen. Depths
- * differ slightly so they can pass over each other.
+ * They stay between the foot rail and the counter front, below the overhang.
+ * Each has its own stretch of the counter, listed from its left end on screen
+ * to its right, overlapping its neighbors so the whole front has fish passing.
+ * Depths differ slightly so they can pass over each other.
  */
 const SCHOOL: (Swim & { x: number; y: number; z: number })[] = [
-  { x: -0.6, y: 0.56, z: 0.6, straight: 1.2, radius: 0.21, length: 0.66, speed: 0.3, start: 1.2 },
-  { x: -0.1, y: 0.58, z: 0.587, straight: 0.9, radius: 0.19, length: 0.56, speed: -0.34, start: 0.3 },
-  { x: -1.5, y: 0.56, z: 0.574, straight: 0.95, radius: 0.22, length: 0.6, speed: 0.27, start: 3.4 },
-  { x: 0.05, y: 0.54, z: 0.561, straight: 0.75, radius: 0.18, length: 0.46, speed: 0.38, start: 2.6 },
-  { x: -1.2, y: 0.6, z: 0.548, straight: 1.2, radius: 0.18, length: 0.44, speed: -0.36, start: 4.4 },
-  { x: -1.75, y: 0.55, z: 0.536, straight: 0.7, radius: 0.21, length: 0.58, speed: -0.28, start: 2 },
+  { x: 3.55, y: 0.56, z: 0.574, straight: 0.6, radius: 0.22, length: 0.6, speed: 0.27, start: 3.4 },
+  { x: 2.45, y: 0.58, z: 0.587, straight: 0.85, radius: 0.19, length: 0.56, speed: -0.34, start: 0.3 },
+  { x: 1.35, y: 0.6, z: 0.548, straight: 0.9, radius: 0.18, length: 0.44, speed: -0.36, start: 4.4 },
+  { x: 0.25, y: 0.56, z: 0.6, straight: 0.9, radius: 0.21, length: 0.66, speed: 0.3, start: 1.2 },
+  { x: -0.9, y: 0.54, z: 0.561, straight: 0.85, radius: 0.18, length: 0.46, speed: 0.38, start: 2.6 },
+  { x: -1.95, y: 0.55, z: 0.536, straight: 0.6, radius: 0.21, length: 0.58, speed: -0.28, start: 2 },
 ]
 
 /** Koi swimming across the front of the counter, behind the stools, as if its warped light were a pond. */

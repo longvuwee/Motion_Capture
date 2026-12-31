@@ -21,8 +21,29 @@ void main() {
 }
 `
 
+/** Flattens a painting onto the last wall, along the light from the pendant lamp: its shadow. */
+export const wallShadowVertex = /* glsl */ `
+uniform vec3 uPendant;
+uniform vec3 uRoomMax;
+varying vec3 vPos;
+varying vec3 vNormalW;
+varying vec2 vUv;
+
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vec3 ray = world.xyz - uPendant;
+  world.xyz = uPendant + ray * (uRoomMax.x - uPendant.x) / ray.x;
+  // Just in front of the wall, and behind the paintings
+  world.x -= 0.004;
+  vPos = world.xyz;
+  vNormalW = vec3(-1.0, 0.0, 0.0);
+  vUv = uv;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+`
+
 /** How far the bar lamps' light spreads sideways for each meter it falls. */
-export const BEAM_SPREAD = 0.85
+export const BEAM_SPREAD = 0.65
 
 const lighting = /* glsl */ `
 #define BEAM_SPREAD ${BEAM_SPREAD.toFixed(3)}
@@ -34,6 +55,8 @@ uniform vec3 uKitchenLamp;
 /** The two lamps hanging over the bar, and how bright each one is right now. */
 uniform vec3 uBarLamps[2];
 uniform float uBarPower[2];
+/** 0 while the visitor stands, 1 once they sit next to the man. Softens the bar lamps and lights his face. */
+uniform float uSeated;
 varying vec3 vPos;
 varying vec3 vNormalW;
 varying vec2 vUv;
@@ -56,7 +79,7 @@ float barLight(vec3 p, vec3 n) {
   }
   // The counter keeps it off whatever is lower down, and his shoulders keep it off his lower back.
   float overCounter = smoothstep(-0.14, -0.02, p.z - uBarLamps[0].z);
-  return total * mix(smoothstep(1.12, 1.26, p.y), smoothstep(0.98, 1.05, p.y), overCounter);
+  return (1.0 - 0.72 * uSeated) * total * mix(smoothstep(1.12, 1.26, p.y), smoothstep(0.98, 1.05, p.y), overCounter);
 }
 
 float hash(vec2 p) {
@@ -85,6 +108,8 @@ export const roomFragment = /* glsl */ `
 ${lighting}
 uniform vec3 uRoomMin;
 uniform vec3 uRoomMax;
+/** 1 where a painting keeps the pendant lamp's light off the wall. */
+uniform float uShadow;
 
 float footprint(vec2 p, vec2 center, vec2 halfSize, float blur) {
   vec2 d = max(abs(p - center) - halfSize, 0.0);
@@ -127,11 +152,12 @@ float wallWash(vec2 p) {
 }
 
 void main() {
-  vec3 n = facingNormal();
+  // Flattened triangles can face either way.
+  vec3 n = uShadow > 0.5 ? vNormalW : facingNormal();
   vec3 p = vPos;
 
   float tone = 0.62
-    + 0.75 * lampAt(p, n, uPendant, 3.0)
+    + 0.75 * (1.0 - uShadow) * lampAt(p, n, uPendant, 3.0)
     + 0.35 * lampAt(p, n, uFloorLamp, 1.7)
     + 0.55 * lampAt(p, n, uGuitarLamp, 1.5)
     + 0.4 * lampAt(p, n, uKitchenLamp, 1.5);
@@ -164,6 +190,9 @@ void main() {
     waves = counterLight(p.xy);
   }
 
+  // The lamp gives the wall less light the farther along it is, but its shadows should still show there.
+  tone *= 1.0 - 0.5 * uShadow;
+
   gl_FragColor = vec4(clamp(tone, 0.0, 1.0), light, 0.0, waves);
 }
 `
@@ -173,6 +202,8 @@ export const cutoutFragment = /* glsl */ `
 ${lighting}
 uniform float uAlbedo;
 uniform float uMetal;
+/** How much light color to stipple on top, whatever the lamps are doing. */
+uniform float uLit;
 
 void main() {
   vec3 n = facingNormal();
@@ -185,13 +216,14 @@ void main() {
     + 1.20 * lampAt(vPos, n, uGuitarLamp, 1.6)
     + 0.65 * lampAt(vPos, n, uKitchenLamp, 1.6)
     + 0.45 * max(dot(n, normalize(vec3(-0.4, 0.8, 0.5))), 0.0));
+  tone += uAlbedo * 0.62 * uSeated * lampAt(vPos, n, cameraPosition + vec3(0.1, 0.35, 0.3), 1.1);
   float sheen = smoothstep(0.45, 1.0, sin(r.y * 5.0 + r.x * 3.2 + r.z * 1.7) * 0.5 + 0.5);
   tone = mix(tone, tone * 0.5 + sheen * 0.8, uMetal);
   tone = (tone - 0.45) * 1.35 + 0.45;
   float bar = barLight(vPos, n);
   tone += (0.25 + 1.4 * uAlbedo) * bar;
 
-  gl_FragColor = vec4(clamp(tone, 0.0, 1.0), min(0.85, bar * (0.6 + 1.1 * uAlbedo)), 1.0, 0.0);
+  gl_FragColor = vec4(clamp(tone, 0.0, 1.0), max(uLit, min(0.85, bar * (0.6 + 1.1 * uAlbedo))), 1.0, 0.0);
 }
 `
 
@@ -216,7 +248,7 @@ void main() {
   // vUv.y runs from the counter up to the lamp. Fading where the cone turns away softens its sides.
   float body = abs(dot(normalize(vNormalW), normalize(cameraPosition - vPos)));
   float amount = 0.21 * smoothstep(0.0, 0.7, body) * pow(vUv.y, 0.6);
-  gl_FragColor = vec4(0.0, amount * uPower, 0.0, 0.0);
+  gl_FragColor = vec4(0.0, amount * uPower * (1.0 - 0.85 * uSeated), 0.0, 0.0);
 }
 `
 

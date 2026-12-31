@@ -86,7 +86,7 @@ const HandGuide = ({ open, camera, onOpenChange }: HandGuideProps) => {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => onOpenChange(!open)}
-        className="grid size-12 place-items-center rounded-full border border-white/25 bg-black/70 backdrop-blur-md transition-transform duration-150 hover:border-white active:scale-97"
+        className="grid size-12 place-items-center border-2 border-white/80 bg-matte/95 transition-transform duration-150 hover:text-light active:scale-97"
       >
         <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
           <circle cx="12" cy="5.5" r="2" />

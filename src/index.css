@@ -106,6 +106,21 @@
   }
 }
 
+/* A gentle bounce in a few hard steps, like an 8-bit sprite. */
+@utility bob {
+  animation: bob 900ms steps(3) infinite alternate;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes bob {
+  to {
+    translate: var(--tw-translate-x, 0) -12px;
+  }
+}
+
 /* A hue/saturation wheel: hue around the edge, white at the center. */
 @utility color-wheel {
   background:

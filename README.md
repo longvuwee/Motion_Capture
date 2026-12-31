@@ -27,11 +27,18 @@ positions, never the picture, for tuning the numbers at the top of `src/lib/hand
 | Default colors | `--room`, `--light` and `--waves` in `src/index.css` (the Colorway panel's "Copy as CSS" gives you all three lines) |
 | The font, its chunkiness and wobble | constants at the top of `scripts/make-display-font.py` |
 | Color presets | `src/data/colorways.ts` |
-| Furniture, lamps, camera angles | `src/graphics/room.ts` (`SHOTS` holds the four camera stops) |
+| Furniture, lamps, camera angles | `src/graphics/room.ts` (`SHOTS` holds the five camera stops, `SEATED` the view from the free stool) |
 | Guitars, stands, amp | `src/graphics/guitars.ts` |
 | Kitchen counter, shelves, stools, wine | `src/graphics/kitchen.ts` |
 | How often and how deeply the bar lamps flicker | `src/graphics/flicker.ts` |
-| The man at the counter | `src/graphics/drinker.ts` |
+| The man at the counter: his body, and how he turns to look at you | `src/graphics/drinker.ts` |
+| His shirt: his build, the collar, buttons and seams, and how far he slumps or sits up | `src/graphics/shirt.ts` |
+| His neck, and how it bends when he turns | `src/graphics/neck.ts` |
+| His face, glasses and hair | `src/graphics/face.ts` |
+| Which stool is free to sit on | `FREE_SEAT` in `src/graphics/kitchen.ts` |
+| How long sitting down takes | `SIT_TIME` in `src/graphics/stage.ts` |
+| How long the camera rests at the counter | the height of `#seat` in `src/App.tsx` |
+| The goodbye text | `src/components/Contact.tsx` |
 | The koi: how many, how big, how fast, how they swim | `src/graphics/koi.ts` |
 | When the camera moves as you scroll | `measureCues` in `src/components/RoomCanvas.tsx` |
 | How long the camera takes to reach the guitar wall and record players | the height of `#ceiling` in `src/App.tsx` |
