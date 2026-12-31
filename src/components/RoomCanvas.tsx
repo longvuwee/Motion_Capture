@@ -1,0 +1,63 @@
+import { useEffect, useRef } from 'react'
+import type { Colorway } from '../data/colorways'
+import { createStage, type Cue, type Stage } from '../graphics/stage'
+import { markRoomDrawn } from '../lib/pageReady'
+
+/** Ties the room camera's four shots to the sections of the page. */
+function measureCues(): Cue[] {
+  const end = document.documentElement.scrollHeight - window.innerHeight
+  /** Scroll positions where a section first fills the window, and where it starts to leave. */
+  const span = (id: string) => {
+    const box = document.getElementById(id)?.getBoundingClientRect()
+    if (!box) return [end, end]
+    const top = Math.min(end, box.top + window.scrollY)
+    return [top, Math.min(end, Math.max(top, box.bottom + window.scrollY - window.innerHeight))]
+  }
+  const [ceilingStart, ceilingEnd] = span('ceiling')
+  const [, projectsEnd] = span('projects')
+  // The turn to the guitars finishes just before the projects scroll in over them.
+  const guitarsStart = ceilingEnd - window.innerHeight * 0.1
+  return [
+    { y: 0, stop: 0 },
+    { y: ceilingStart, stop: 1 },
+    { y: guitarsStart, stop: 2 },
+    { y: projectsEnd, stop: 2 },
+    { y: end, stop: 3 },
+  ]
+}
+
+const RoomCanvas = ({ colorway }: { colorway: Colorway }) => {
+  const host = useRef<HTMLDivElement>(null)
+  const stage = useRef<Stage | null>(null)
+
+  useEffect(() => {
+    if (!host.current) return
+    let current: Stage
+    try {
+      current = createStage(host.current, markRoomDrawn)
+    } catch {
+      // No WebGL: the page keeps its flat room-color background.
+      markRoomDrawn()
+      return
+    }
+    stage.current = current
+
+    const observer = new ResizeObserver(() => current.setCues(measureCues()))
+    observer.observe(document.body)
+    return () => {
+      observer.disconnect()
+      current.dispose()
+      stage.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    stage.current?.setColors(colorway)
+  }, [colorway])
+
+  return (
+    <div ref={host} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-1 overflow-hidden" />
+  )
+}
+
+export default RoomCanvas
